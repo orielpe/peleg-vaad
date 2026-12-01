@@ -480,9 +480,13 @@ function renderAuth(){
 async function api(action, data, auth){
   const a = auth || AUTH || {};
   toast(action === 'whoami' ? 'בודק את הקוד…' : 'שומר…', true);
-  const res = await fetch(CONFIG.apiUrl, {method: 'POST', body: JSON.stringify({action, data, code: a.code, name: a.name})});
+  const res = await fetch(CONFIG.apiUrl, {method: 'POST', body: JSON.stringify({action, data, code: a.code})});
   const j = await res.json();
-  if (!j.ok) throw new Error(j.error || 'שגיאה');
+  if (!j.ok) {
+    // A stored code that no longer works (changed in the codes sheet): sign out.
+    if (!auth && /קוד עריכה שגוי|לא הוגדרו תקציבים/.test(j.error || '')) { AUTH = null; saveAuth(); route(true); }
+    throw new Error(j.error || 'שגיאה');
+  }
   return j;
 }
 
@@ -530,18 +534,17 @@ async function afterWrite(msg){
 
 function loginDialog(){
   openDialog('כניסה לעריכה', `
-    <label class="fld"><span>השם שלך (יופיע ביומן השינויים)</span><input name="name" autocomplete="name" value="${esc(AUTH?.name || '')}"></label>
-    <label class="fld"><span>קוד עריכה</span><input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
-    <div class="hint">כל כיתה וההנהגה מקבלות קוד משלהן. הקוד מאפשר לערוך רק את התקציב שלו.</div>`,
+    <label class="fld"><span>הקוד האישי שלך</span><input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" maxlength="12"
+      style="font-size:22px;letter-spacing:6px;text-align:center"></label>
+    <div class="hint">לכל אחד בוועד יש קוד משלו. השם שלך יופיע ביומן השינויים ליד כל שינוי שתעשו.</div>`,
     async (f) => {
-      const a = {name: f.name.value.trim(), code: f.code.value.trim()};
-      if (!a.name) throw new Error('נא למלא שם');
-      if (!a.code) throw new Error('נא למלא קוד');
+      const a = {code: f.code.value.trim()};
+      if (!a.code) throw new Error('נא להקליד קוד');
       const r = await api('whoami', {}, a);
-      AUTH = {name: a.name, code: a.code, all: r.all, budgets: r.budgets};
+      AUTH = {name: r.name, code: a.code, all: r.all, budgets: r.budgets};
       saveAuth();
       route(true);
-      toast(r.all ? 'נכנסת לעריכה של כל התקציבים' : 'נכנסת לעריכה של ' + r.budgets.join(', '));
+      toast(`שלום ${r.name}, ` + (r.all ? 'אפשר לערוך את כל התקציבים' : 'אפשר לערוך את ' + r.budgets.join(', ')));
     }, {submitLabel: 'כניסה'});
 }
 
