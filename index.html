@@ -149,6 +149,22 @@ dialog h3{margin:0 0 14px;font-size:19px}
 .log .c-t{width:17%} .log .c-w{width:14%} .log .c-a{width:16%} .log .c-d{width:53%}
 .log td{font-size:14px}
 .log td.d{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.owed{display:grid;gap:8px;margin-top:12px}
+.owed details{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.owed summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 16px}
+.owed summary::-webkit-details-marker{display:none}
+.owed summary .nm{font-weight:600;font-size:17px}
+.owed summary .cnt{color:var(--muted);font-size:13px;flex:1}
+.owed summary .amt{font-weight:700;font-size:18px;color:var(--warn);font-variant-numeric:tabular-nums}
+.owed summary .chev{color:var(--muted);transition:transform .15s}
+.owed details[open] .chev{transform:rotate(180deg)}
+.owed ul{list-style:none;margin:0;padding:0 16px 10px;border-top:1px solid var(--line)}
+.owed li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.owed li:last-child{border-bottom:none}
+.owed li .b{color:var(--accent);text-decoration:none;font-weight:500;min-width:44px}
+.owed li .ds{flex:1}
+.owed li .dt{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.owed li .m{white-space:nowrap;font-variant-numeric:tabular-nums}
 .callout{background:var(--card);border:1px solid var(--line);border-right:4px solid var(--warn);border-radius:8px;padding:10px 14px;margin:12px 0;font-size:14px}
 @media (max-width:520px){h1{font-size:22px}.card .v{font-size:22px}}
 </style>
@@ -326,6 +342,28 @@ function meter(spent, collected, compact){
     <div class="lbl"><span>${txt}</span><span><b>${pct}%</b></span></div></div>`;
 }
 
+// Everyone who paid from their own pocket and was not paid back yet, across all budgets.
+function owedSection(){
+  const by = new Map();
+  DATA.expenses.filter((e) => e.paidBy && !e.reimbursed).forEach((e) => {
+    const k = e.paidBy.trim();
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(e);
+  });
+  if (!by.size) return '';
+  const people = [...by.entries()].map(([name, items]) => ({name, items: items.sort((a, b) => b.dateSort - a.dateSort),
+    total: Math.round(items.reduce((s, e) => s + e.amount, 0) * 100) / 100})).sort((a, b) => b.total - a.total);
+  const all = people.reduce((s, p) => s + p.total, 0);
+  const href = (b) => b === Calc.LEAD ? '#/leadership' : '#/class/' + encodeURIComponent(b);
+  return `<div class="sec"><h2>מי מחכה לכסף</h2><span class="sub" style="margin:0">סה״כ ${ils(all)} ל-${people.length} ${people.length === 1 ? 'אדם' : 'אנשים'}</span></div>
+  <div class="owed">${people.map((p) => `<details><summary>
+      <span class="nm">${esc(p.name)}</span><span class="cnt">${p.items.length} ${p.items.length === 1 ? 'הוצאה' : 'הוצאות'}</span>
+      <span class="amt">${ils(p.total)}</span><span class="chev">▾</span></summary>
+      <ul>${p.items.map((e) => `<li><a class="b" href="${href(e.budget)}">${esc(e.budget)}</a>
+        <span class="ds">${esc(e.description || e.category)}</span><span class="dt">${esc(e.date)}</span><span class="m">${ils(e.amount)}</span></li>`).join('')}</ul>
+    </details>`).join('')}</div>`;
+}
+
 function viewHome(){
   const L = DATA.leadership;
   const cv = DATA.classes.map((c) => DATA.classViews[c.name]);
@@ -357,6 +395,8 @@ function viewHome(){
     </div>
     ${meter(L.spent, L.collected)}
   </div></a>
+
+  ${owedSection()}
 
   <h2>תקציבי הכיתות</h2>
   <div class="class-grid">${classCards}</div>
