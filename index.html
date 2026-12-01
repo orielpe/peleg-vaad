@@ -643,7 +643,7 @@ function moveCategory(id, dir){
 
 function loginDialog(){
   openDialog('כניסה לעריכה', `
-    <label class="fld"><span>הקוד האישי שלך</span><input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" maxlength="12"
+    <label class="fld"><span>הקוד האישי שלך (4 ספרות)</span><input name="code" autocomplete="off" inputmode="numeric" pattern="[0-9]*" dir="ltr" maxlength="4"
       style="font-size:22px;letter-spacing:6px;text-align:center"></label>
     <div class="hint">לכל אחד בוועד יש קוד משלו. השם שלך יופיע ביומן השינויים ליד כל שינוי שתעשו.</div>`,
     async (f) => {
@@ -754,7 +754,7 @@ window.addEventListener('hashchange', route);
 
 // Browsers may keep an old copy of the page for up to 10 minutes. If a newer version is
 // published, refresh the cached files and reload once.
-const BUILD = '20261201122941';
+const BUILD = '20261201124002';
 fetch('version.json?_=' + Date.now(), {cache: 'no-store'}).then((r) => r.json()).then(async (v) => {
   if (!v.build || v.build === BUILD || BUILD === 'dev' || pending) return;
   if (sessionStorage.getItem('peleg-reloaded') === v.build) return;
