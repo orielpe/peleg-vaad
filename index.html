@@ -749,6 +749,18 @@ document.addEventListener('click', (ev) => {
 });
 
 window.addEventListener('hashchange', route);
+
+// Browsers may keep an old copy of the page for up to 10 minutes. If a newer version is
+// published, refresh the cached files and reload once.
+const BUILD = '20261201122854';
+fetch('version.json?_=' + Date.now(), {cache: 'no-store'}).then((r) => r.json()).then(async (v) => {
+  if (!v.build || v.build === BUILD || BUILD === 'dev' || pending) return;
+  if (sessionStorage.getItem('peleg-reloaded') === v.build) return;
+  sessionStorage.setItem('peleg-reloaded', v.build);
+  await Promise.all(['./', 'index.html', 'calc.js', 'config.js'].map((u) => fetch(u, {cache: 'reload'}).catch(() => {})));
+  location.reload();
+}).catch(() => {});
+
 load().then(route).catch((e) => {
   console.error(e);
   app.innerHTML = '<div class="msg">לא הצלחנו לטעון את הנתונים. נסו לרענן את הדף.</div>';
