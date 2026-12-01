@@ -161,7 +161,7 @@ dialog h3{margin:0 0 14px;font-size:19px}
 .owed ul{list-style:none;margin:0;padding:0 16px 10px;border-top:1px solid var(--line)}
 .owed li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .owed li:last-child{border-bottom:none}
-.owed li .b{color:var(--accent);text-decoration:none;font-weight:500;min-width:44px}
+.owed li .b{color:var(--accent);text-decoration:none;font-weight:500;min-width:72px;white-space:nowrap}
 .owed li .ds{flex:1}
 .owed li .dt{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .owed li .m{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -365,11 +365,13 @@ function owedSection(){
     total: Math.round(items.reduce((s, e) => s + e.amount, 0) * 100) / 100})).sort((a, b) => b.total - a.total);
   const all = people.reduce((s, p) => s + p.total, 0);
   const href = (b) => b === Calc.LEAD ? '#/leadership' : '#/class/' + encodeURIComponent(b);
+  const label = (b) => b === Calc.LEAD ? 'הנהגה' : 'כיתה ' + b;
+  const budgetsOf = (items) => [...new Set(items.map((e) => e.budget))].map(label).join(', ');
   return `<div class="sec"><h2>מי מחכה לכסף</h2><span class="sub" style="margin:0">סה״כ ${ils(all)} ל-${people.length} ${people.length === 1 ? 'אדם' : 'אנשים'}</span></div>
   <div class="owed">${people.map((p) => `<details><summary>
-      <span class="nm">${esc(p.name)}</span><span class="cnt">${p.items.length} ${p.items.length === 1 ? 'הוצאה' : 'הוצאות'}</span>
+      <span class="nm">${esc(p.name)}</span><span class="cnt">${p.items.length} ${p.items.length === 1 ? 'הוצאה' : 'הוצאות'} · ${esc(budgetsOf(p.items))}</span>
       <span class="amt">${ils(p.total)}</span><span class="chev">▾</span></summary>
-      <ul>${p.items.map((e) => `<li><a class="b" href="${href(e.budget)}">${esc(e.budget)}</a>
+      <ul>${p.items.map((e) => `<li><a class="b" href="${href(e.budget)}">${esc(label(e.budget))}</a>
         <span class="ds">${esc(e.description || e.category)}</span><span class="dt">${esc(e.date)}</span><span class="m">${ils(e.amount)}</span></li>`).join('')}</ul>
     </details>`).join('')}</div>`;
 }
@@ -752,7 +754,7 @@ window.addEventListener('hashchange', route);
 
 // Browsers may keep an old copy of the page for up to 10 minutes. If a newer version is
 // published, refresh the cached files and reload once.
-const BUILD = '20261201122854';
+const BUILD = '20261201122941';
 fetch('version.json?_=' + Date.now(), {cache: 'no-store'}).then((r) => r.json()).then(async (v) => {
   if (!v.build || v.build === BUILD || BUILD === 'dev' || pending) return;
   if (sessionStorage.getItem('peleg-reloaded') === v.build) return;
