@@ -9,6 +9,8 @@
     const n = parseFloat(String(v).replace(/[^\d.\-]/g, ''));
     return isNaN(n) ? 0 : n;
   }
+  // Rows added on the page but not yet saved carry a temporary id; they cannot be edited yet.
+  const realId = (v) => (v && !String(v).startsWith('tmp') ? String(v) : '');
   const round2 = (n) => Math.round(n * 100) / 100;
   // Leadership share is rounded to the nearest whole shekel (what classes actually transfer);
   // the class keeps the rest, so the two parts always add up to what was collected.
@@ -54,7 +56,7 @@
         name: String(r['סעיף']).trim(),
         planned: num(r['תקציב מתוכנן']),
         notes: r['הערות'] ? String(r['הערות']) : '',
-        id: r['מזהה'] ? String(r['מזהה']) : '',
+        id: realId(r['מזהה']),
       }));
   }
 
@@ -79,7 +81,7 @@
         reimbursed: String(r['הוחזר'] || '').trim() === 'כן',
         reimbursedDate: r['תאריך החזר'] || '',
         notes: r['הערות'] ? String(r['הערות']) : '',
-        id: r['מזהה'] ? String(r['מזהה']) : '',
+        id: realId(r['מזהה']),
         dateIso: iso(r._sort_תאריך),
         reimbursedDateIso: iso(r['_sort_תאריך החזר']),
       }));

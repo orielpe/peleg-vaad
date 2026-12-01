@@ -165,6 +165,8 @@ dialog h3{margin:0 0 14px;font-size:19px}
 .owed li .ds{flex:1}
 .owed li .dt{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .owed li .m{white-space:nowrap;font-variant-numeric:tabular-nums}
+.savestate{font-size:13px;color:var(--muted);margin-inline-start:auto}
+.savestate.busy{color:var(--warn)} .savestate.ok{color:var(--good)} .savestate.err{color:var(--bad)}
 .callout{background:var(--card);border:1px solid var(--line);border-right:4px solid var(--warn);border-radius:8px;padding:10px 14px;margin:12px 0;font-size:14px}
 @media (max-width:520px){h1{font-size:22px}.card .v{font-size:22px}}
 </style>
@@ -173,6 +175,7 @@ dialog h3{margin:0 0 14px;font-size:19px}
 <header><div class="wrap">
   <a class="brand" href="#/">ועד פלג</a>
   <nav id="nav"></nav>
+  <span id="savestate" class="savestate"></span>
   <div id="authbox"></div>
 </div></header>
 <div class="toast" id="toast"></div>
@@ -230,12 +233,19 @@ function loadTab(sheet){
   });
 }
 
-async function load(){
+// RAW keeps the sheet rows as loaded, so edits can be applied to the page right away
+// and the sheet is saved in the background.
+let RAW = null;
+async function fetchRaw(){
   const [settings, classes, categories, expenses, log] = await Promise.all([
     ...['הגדרות', 'כיתות', 'סעיפים', 'הוצאות'].map(loadTab),
     loadTab('יומן שינויים').catch(() => []),
   ]);
-  DATA = Calc.compute({settings, classes, categories, expenses, log});
+  return {settings, classes, categories, expenses, log};
+}
+async function load(){
+  RAW = await fetchRaw();
+  DATA = Calc.compute(RAW);
   updatedAt = new Date();
 }
 
@@ -479,7 +489,7 @@ function renderAuth(){
 
 async function api(action, data, auth){
   const a = auth || AUTH || {};
-  toast(action === 'whoami' ? 'בודק את הקוד…' : 'שומר…', true);
+  if (action === 'whoami') toast('בודק את הקוד…', true);
   const res = await fetch(CONFIG.apiUrl, {method: 'POST', body: JSON.stringify({action, data, code: a.code})});
   const j = await res.json();
   if (!j.ok) {
@@ -514,7 +524,7 @@ function openDialog(title, fieldsHtml, onSubmit, opts){
   const busy = (on) => d.querySelectorAll('button').forEach((b) => { b.disabled = on; });
   const run = async (fn) => {
     err.textContent = ''; busy(true);
-    try { await fn(f); shut(); } catch (e) { err.textContent = e.message; toast('לא נשמר'); } finally { busy(false); }
+    try { await fn(f); shut(); } catch (e) { err.textContent = e.message; } finally { busy(false); }
   };
   f.addEventListener('submit', (e) => { e.preventDefault(); run(onSubmit); });
   d.querySelector('[data-x]').onclick = shut;
@@ -526,10 +536,107 @@ function openDialog(title, fieldsHtml, onSubmit, opts){
   return d;
 }
 
-async function afterWrite(msg){
-  await load();
+// ---- Instant edits: change the page first, save to the sheet in the background (one at a time).
+let pending = 0, queue = Promise.resolve(), tmpN = 0;
+const failed = [];
+const isoShow = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+const isoMs = (iso) => { if (!iso) return 0; const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const tmpId = () => 'tmp' + (++tmpN);
+
+function renderSaving(state){
+  const el = document.getElementById('savestate');
+  clearTimeout(renderSaving.t);
+  if (pending) { el.className = 'savestate busy'; el.textContent = 'שומר בגיליון…'; return; }
+  if (state === 'ok') { el.className = 'savestate ok'; el.textContent = 'נשמר ✓'; renderSaving.t = setTimeout(() => { el.textContent = ''; }, 2500); return; }
+  if (state === 'err') { el.className = 'savestate err'; el.textContent = 'לא נשמר'; return; }
+  el.textContent = '';
+}
+window.addEventListener('beforeunload', (e) => { if (pending) { e.preventDefault(); e.returnValue = ''; } });
+
+function save(action, data, mutate, msg, onOk){
+  mutate(RAW);
+  DATA = Calc.compute(RAW);
   route(true);
   toast(msg);
+  pending++; renderSaving();
+  queue = queue
+    .then(() => api(action, data))
+    .then((res) => { if (onOk) onOk(res); })
+    .catch((e) => { failed.push(e.message); })
+    .then(async () => {
+      pending--;
+      if (pending) return renderSaving();
+      const errs = failed.splice(0);
+      // Reload the truth from the sheet: brings new ids and log rows, and undoes anything that failed.
+      try { const raw = await fetchRaw(); if (!pending) { RAW = raw; DATA = Calc.compute(RAW); updatedAt = new Date(); route(true); } } catch (e) {}
+      renderSaving(errs.length ? 'err' : 'ok');
+      if (errs.length) alert('השינוי לא נשמר בגיליון ובוטל:\n' + errs.join('\n'));
+    });
+}
+
+const rawExp = (id) => RAW.expenses.find((r) => String(r['מזהה']) === id);
+const rawCat = (id) => RAW.categories.find((r) => String(r['מזהה']) === id);
+const catNames = (budget) => RAW.categories.filter((r) => String(r['תקציב']).trim() === budget).map((r) => String(r['סעיף']).trim());
+
+function fillExp(r, d){
+  const paid = d.paidBy.trim(), re = !!(d.reimbursed && paid);
+  Object.assign(r, {
+    'תאריך': isoShow(d.date), '_sort_תאריך': isoMs(d.date), 'תקציב': d.budget, 'סעיף': d.category || 'אחר',
+    'תיאור': d.description.trim(), 'סכום': d.amount, 'מי שילם': paid, 'הוחזר': re ? 'כן' : '',
+    'תאריך החזר': re ? isoShow(d.reimbursedDate) : '', '_sort_תאריך החזר': re ? isoMs(d.reimbursedDate) : 0, 'הערות': d.notes.trim(),
+  });
+  return r;
+}
+
+function saveExpense(d){
+  if (d.id) {
+    save('updateExpense', d, () => { const r = rawExp(d.id); if (r) fillExp(r, d); }, 'ההוצאה עודכנה');
+  } else {
+    const tid = tmpId();
+    save('addExpense', d, () => { RAW.expenses.push(fillExp({'מזהה': tid}, d)); }, 'ההוצאה נוספה',
+      (res) => { const r = rawExp(tid); if (r && res.id) { r['מזהה'] = res.id; DATA = Calc.compute(RAW); route(true); } });
+  }
+}
+function deleteExpense(id){
+  save('deleteExpense', {id}, () => { RAW.expenses = RAW.expenses.filter((r) => String(r['מזהה']) !== id); }, 'ההוצאה נמחקה');
+}
+
+function saveCategory(d, old){
+  const names = catNames(d.budget);
+  if (d.name === 'אחר') throw new Error('"אחר" שמור להוצאות שלא שייכות לסעיף');
+  if ((!old || d.name !== old.name) && names.includes(d.name)) throw new Error('כבר יש סעיף בשם הזה');
+  if (old) {
+    save('updateCategory', d, () => {
+      const r = rawCat(d.id); if (!r) return;
+      Object.assign(r, {'סעיף': d.name, 'תקציב מתוכנן': d.planned, 'הערות': d.notes.trim()});
+      if (d.name !== old.name) RAW.expenses.forEach((e) => {
+        if (String(e['תקציב']).trim() === d.budget && String(e['סעיף']).trim() === old.name) e['סעיף'] = d.name;
+      });
+    }, 'הסעיף עודכן');
+  } else {
+    save('addCategory', d, () => {
+      const row = {'תקציב': d.budget, 'סעיף': d.name, 'תקציב מתוכנן': d.planned, 'הערות': d.notes.trim(), 'מזהה': tmpId()};
+      let last = -1;
+      RAW.categories.forEach((r, i) => { if (String(r['תקציב']).trim() === d.budget) last = i; });
+      if (last < 0) RAW.categories.push(row); else RAW.categories.splice(last + 1, 0, row);
+    }, 'הסעיף נוסף');
+  }
+}
+function deleteCategory(c){
+  const used = DATA.expenses.filter((x) => x.budget === c.budget && x.category === c.name).length;
+  if (used) throw new Error(`יש ${used} הוצאות בסעיף הזה. העבירו אותן לסעיף אחר לפני המחיקה.`);
+  save('deleteCategory', {id: c.id}, () => { RAW.categories = RAW.categories.filter((r) => String(r['מזהה']) !== c.id); }, 'הסעיף נמחק');
+}
+function moveCategory(id, dir){
+  save('moveCategory', {id, dir}, () => {
+    const L = RAW.categories, i = L.findIndex((r) => String(r['מזהה']) === id);
+    if (i < 0) return;
+    const b = String(L[i]['תקציב']).trim();
+    let j = i + dir;
+    while (j >= 0 && j < L.length && String(L[j]['תקציב']).trim() !== b) j += dir;
+    if (j < 0 || j >= L.length) return;
+    [L[i], L[j]] = [L[j], L[i]];
+  }, 'הסדר עודכן');
 }
 
 function loginDialog(){
@@ -585,11 +692,11 @@ function expenseDialog(budget, e){
     if (!f.category.value) throw new Error('נא לבחור סעיף (או "אחר")');
     const data = {budget, date: f.date.value, amount, description: f.description.value, category: f.category.value,
       paidBy: f.paidBy.value, reimbursed: f.reimbursed.checked, reimbursedDate: f.reimbursedDate.value, notes: f.notes.value};
-    if (e) { data.id = e.id; await api('updateExpense', data); await afterWrite('ההוצאה עודכנה'); }
-    else { await api('addExpense', data); await afterWrite('ההוצאה נוספה'); }
+    if (e) data.id = e.id;
+    saveExpense(data);
   }, {
     onOpen: (f) => { sync(f); f.paidBy.addEventListener('input', () => sync(f)); f.reimbursed.addEventListener('change', () => sync(f)); },
-    onDelete: e ? async () => { await api('deleteExpense', {id: e.id}); await afterWrite('ההוצאה נמחקה'); } : null,
+    onDelete: e ? async () => deleteExpense(e.id) : null,
     deleteConfirm: e ? `למחוק את ההוצאה "${e.description || e.category}" על סך ${ils(e.amount)}?` : '',
   });
 }
@@ -604,16 +711,12 @@ function categoryDialog(budget, c){
     async (f) => {
       const data = {budget, name: f.name.value.trim(), planned: parseFloat(f.planned.value) || 0, notes: f.notes.value};
       if (!data.name) throw new Error('נא למלא שם סעיף');
-      if (c) { data.id = c.id; await api('updateCategory', data); await afterWrite('הסעיף עודכן'); }
-      else { await api('addCategory', data); await afterWrite('הסעיף נוסף'); }
+      if (c) data.id = c.id;
+      saveCategory(data, c);
     }, {
-      onDelete: c ? async () => { await api('deleteCategory', {id: c.id}); await afterWrite('הסעיף נמחק'); } : null,
+      onDelete: c ? async () => deleteCategory(c) : null,
       deleteConfirm: c ? `למחוק את הסעיף "${c.name}"?` : '',
     });
-}
-
-async function quick(fn, msg){
-  try { await fn(); await afterWrite(msg); } catch (e) { toast('לא נשמר'); alert(e.message); }
 }
 
 document.addEventListener('click', (ev) => {
@@ -629,20 +732,19 @@ document.addEventListener('click', (ev) => {
   if (act === 'cat-edit') { const c = findCat(id); return c && categoryDialog(c.budget, c); }
   if (act === 'exp-del') {
     const e = findExp(id); if (!e) return;
-    if (confirm(`למחוק את ההוצאה "${e.description || e.category}" על סך ${ils(e.amount)}?`)) b.disabled = true, quick(() => api('deleteExpense', {id}), 'ההוצאה נמחקה');
+    if (confirm(`למחוק את ההוצאה "${e.description || e.category}" על סך ${ils(e.amount)}?`)) deleteExpense(id);
     return;
   }
   if (act === 'exp-paid') {
     const e = findExp(id); if (!e) return;
     if (!confirm(`לסמן שהוחזרו ${ils(e.amount)} ל${e.paidBy}?`)) return;
-    b.disabled = true;
-    quick(() => api('updateExpense', {id, budget: e.budget, date: e.dateIso, amount: e.amount, description: e.description, category: e.category,
-      paidBy: e.paidBy, reimbursed: true, reimbursedDate: todayIso(), notes: e.notes}), 'סומן שהוחזר');
+    const d = {id, budget: e.budget, date: e.dateIso, amount: e.amount, description: e.description, category: e.category,
+      paidBy: e.paidBy, reimbursed: true, reimbursedDate: todayIso(), notes: e.notes};
+    save('updateExpense', d, () => { const r = rawExp(id); if (r) fillExp(r, d); }, 'סומן שהוחזר');
     return;
   }
   if (act === 'cat-up' || act === 'cat-down') {
-    b.disabled = true;
-    quick(() => api('moveCategory', {id, dir: act === 'cat-up' ? -1 : 1}), 'הסדר עודכן');
+    moveCategory(id, act === 'cat-up' ? -1 : 1);
   }
 });
 
