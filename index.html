@@ -479,16 +479,18 @@ function renderAuth(){
 
 async function api(action, data, auth){
   const a = auth || AUTH || {};
+  toast(action === 'whoami' ? 'בודק את הקוד…' : 'שומר…', true);
   const res = await fetch(CONFIG.apiUrl, {method: 'POST', body: JSON.stringify({action, data, code: a.code, name: a.name})});
   const j = await res.json();
   if (!j.ok) throw new Error(j.error || 'שגיאה');
   return j;
 }
 
-function toast(msg){
+function toast(msg, sticky){
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('on');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600);
+  clearTimeout(toast.t);
+  if (!sticky) toast.t = setTimeout(() => t.classList.remove('on'), 2600);
 }
 
 const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -508,7 +510,7 @@ function openDialog(title, fieldsHtml, onSubmit, opts){
   const busy = (on) => d.querySelectorAll('button').forEach((b) => { b.disabled = on; });
   const run = async (fn) => {
     err.textContent = ''; busy(true);
-    try { await fn(f); shut(); } catch (e) { err.textContent = e.message; } finally { busy(false); }
+    try { await fn(f); shut(); } catch (e) { err.textContent = e.message; toast('לא נשמר'); } finally { busy(false); }
   };
   f.addEventListener('submit', (e) => { e.preventDefault(); run(onSubmit); });
   d.querySelector('[data-x]').onclick = shut;
@@ -608,7 +610,7 @@ function categoryDialog(budget, c){
 }
 
 async function quick(fn, msg){
-  try { await fn(); await afterWrite(msg); } catch (e) { alert(e.message); }
+  try { await fn(); await afterWrite(msg); } catch (e) { toast('לא נשמר'); alert(e.message); }
 }
 
 document.addEventListener('click', (ev) => {
@@ -624,7 +626,7 @@ document.addEventListener('click', (ev) => {
   if (act === 'cat-edit') { const c = findCat(id); return c && categoryDialog(c.budget, c); }
   if (act === 'exp-del') {
     const e = findExp(id); if (!e) return;
-    if (confirm(`למחוק את ההוצאה "${e.description || e.category}" על סך ${ils(e.amount)}?`)) quick(() => api('deleteExpense', {id}), 'ההוצאה נמחקה');
+    if (confirm(`למחוק את ההוצאה "${e.description || e.category}" על סך ${ils(e.amount)}?`)) b.disabled = true, quick(() => api('deleteExpense', {id}), 'ההוצאה נמחקה');
     return;
   }
   if (act === 'exp-paid') {
