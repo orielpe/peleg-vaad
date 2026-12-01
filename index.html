@@ -25,6 +25,7 @@
   --bar:#2a3a57; --bar-fill:#7aa7f5; --bar-over:#f07a7a;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Heebo,Arial,sans-serif;font-size:16px;line-height:1.5}
 a{color:var(--accent)}
 .wrap{max-width:980px;margin:0 auto;padding:16px}
@@ -109,6 +110,45 @@ tfoot td{font-weight:700;background:var(--bg)}
 @media (max-width:560px){.trio .v{font-size:18px}}
 .msg{padding:40px 0;text-align:center;color:var(--muted)}
 .foot{color:var(--muted);font-size:13px;margin:32px 0 8px}
+.sec{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:28px 0 10px}
+.sec h2{margin:0}
+.btn{font:inherit;font-size:14px;font-weight:500;border:1px solid var(--line);background:var(--card);color:var(--text);padding:7px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.dng{color:var(--bad);border-color:var(--bad);background:transparent}
+.btn[disabled]{opacity:.6;cursor:default}
+.btn.sm{font-size:12px;padding:3px 9px}
+.ib{font:inherit;border:1px solid transparent;background:transparent;color:var(--muted);width:30px;height:30px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.ib:hover{border-color:var(--line);color:var(--text);background:var(--bg)}
+.ib.del:hover{color:var(--bad)}
+.ib svg{width:16px;height:16px}
+.acts{display:flex;gap:2px;justify-content:flex-end}
+.plan.ed{min-width:780px} .exp.ed{min-width:860px}
+.plan .c-act{width:110px} .exp .c-act{width:76px}
+.who{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.editing-note{font-size:14px;color:var(--muted);margin:-6px 0 12px}
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--card);color:var(--text);width:min(460px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(10,15,25,.45)}
+dialog form{padding:18px 20px}
+dialog h3{margin:0 0 14px;font-size:19px}
+.fld{display:block;margin-bottom:12px}
+.fld>span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.fld input,.fld select,.fld textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
+.fld textarea{min-height:60px;resize:vertical}
+.fld input:focus,.fld select:focus,.fld textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chk{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:15px}
+.chk input{width:18px;height:18px}
+.hint{font-size:12px;color:var(--muted);margin-top:3px}
+.dlg-err{color:var(--bad);font-size:14px;min-height:20px;margin:4px 0 8px}
+.dlg-btns{display:flex;gap:8px;align-items:center}
+.dlg-btns .sp{flex:1}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.log{table-layout:fixed;min-width:640px}
+.log .c-t{width:17%} .log .c-w{width:14%} .log .c-a{width:16%} .log .c-d{width:53%}
+.log td{font-size:14px}
+.log td.d{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
 .callout{background:var(--card);border:1px solid var(--line);border-right:4px solid var(--warn);border-radius:8px;padding:10px 14px;margin:12px 0;font-size:14px}
 @media (max-width:520px){h1{font-size:22px}.card .v{font-size:22px}}
 </style>
@@ -117,7 +157,9 @@ tfoot td{font-weight:700;background:var(--bg)}
 <header><div class="wrap">
   <a class="brand" href="#/">ועד פלג</a>
   <nav id="nav"></nav>
+  <div id="authbox"></div>
 </div></header>
+<div class="toast" id="toast"></div>
 <main class="wrap" id="app"><div class="msg">טוען נתונים…</div></main>
 
 <script src="config.js"></script>
@@ -155,8 +197,8 @@ function loadTab(sheet){
           if (!cell) { o[c.label] = ''; return; }
           if (c.type === 'date' || c.type === 'datetime') {
             o[c.label] = cell.f || '';
-            const m = /Date\((\d+),(\d+),(\d+)/.exec(cell.v || '');
-            o['_sort_' + c.label] = m ? new Date(+m[1], +m[2], +m[3]).getTime() : 0;
+            const m = /Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/.exec(cell.v || '');
+            o['_sort_' + c.label] = m ? new Date(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime() : 0;
           } else {
             o[c.label] = cell.v ?? '';
           }
@@ -173,9 +215,11 @@ function loadTab(sheet){
 }
 
 async function load(){
-  const [settings, classes, categories, expenses] = await Promise.all(
-    ['הגדרות', 'כיתות', 'סעיפים', 'הוצאות'].map(loadTab));
-  DATA = Calc.compute({settings, classes, categories, expenses});
+  const [settings, classes, categories, expenses, log] = await Promise.all([
+    ...['הגדרות', 'כיתות', 'סעיפים', 'הוצאות'].map(loadTab),
+    loadTab('יומן שינויים').catch(() => []),
+  ]);
+  DATA = Calc.compute({settings, classes, categories, expenses, log});
   updatedAt = new Date();
 }
 
@@ -197,38 +241,81 @@ function useCell(planned, actual){
   return `<div class="use"><div class="bar"><i class="${over ? 'over' : ''}" style="width:${Math.min(pct,100)}%"></i></div><span>${label}</span></div>`;
 }
 
-function planTable(v){
-  if (!v.rows.length) return '<div class="card">אין סעיפים מתוכננים.</div>';
-  const body = v.rows.map((r) => `<tr>
+const ICON = {
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+};
+const ib = (act, id, icon, title, extra) => `<button type="button" class="ib ${extra || ''}" data-act="${act}" data-id="${esc(id)}" title="${title}" aria-label="${title}">${ICON[icon]}</button>`;
+
+function planTable(v, ed){
+  if (!v.rows.length) return `<div class="card">אין סעיפים מתוכננים${ed ? '. אפשר להוסיף סעיף בכפתור למעלה.' : '.'}</div>`;
+  const real = v.rows.filter((r) => !r.other);
+  const body = v.rows.map((r) => {
+    const i = real.indexOf(r);
+    const acts = ed ? `<td>${r.other || !r.id ? '' : `<div class="acts">
+        ${i > 0 ? ib('cat-up', r.id, 'up', 'הזזה למעלה') : ''}${i < real.length - 1 ? ib('cat-down', r.id, 'down', 'הזזה למטה') : ''}
+        ${ib('cat-edit', r.id, 'edit', 'עריכת סעיף')}</div>`}</td>` : '';
+    return `<tr>
       <td>${esc(r.name)}${r.notes ? `<span class="note">${esc(r.notes)}</span>` : ''}</td>
       <td class="m">${ils(r.planned)}</td><td class="m">${ils(r.actual)}</td>
       <td class="m ${cls(r.remaining)}">${ils(r.remaining)}</td>
-      <td>${useCell(r.planned, r.actual)}</td></tr>`).join('');
-  return `<div class="tbl"><table class="plan">
-    <colgroup><col class="c-name"><col class="c-m"><col class="c-m"><col class="c-m"><col class="c-use"></colgroup>
-    <thead><tr><th>סעיף</th><th>מתוכנן</th><th>בפועל</th><th>נותר בסעיף</th><th>ניצול</th></tr></thead>
+      <td>${useCell(r.planned, r.actual)}</td>${acts}</tr>`;
+  }).join('');
+  return `<div class="tbl"><table class="plan${ed ? ' ed' : ''}">
+    <colgroup><col class="c-name"><col class="c-m"><col class="c-m"><col class="c-m"><col class="c-use">${ed ? '<col class="c-act">' : ''}</colgroup>
+    <thead><tr><th>סעיף</th><th>מתוכנן</th><th>בפועל</th><th>נותר בסעיף</th><th>ניצול</th>${ed ? '<th></th>' : ''}</tr></thead>
     <tbody>${body}</tbody>
     <tfoot><tr><td>סה״כ</td><td class="m">${ils(v.planned)}</td><td class="m">${ils(v.spent)}</td>
       <td class="m ${cls(v.planned - v.spent)}">${ils(v.planned - v.spent)}</td>
-      <td>${useCell(v.planned, v.spent)}</td></tr></tfoot>
+      <td>${useCell(v.planned, v.spent)}</td>${ed ? '<td></td>' : ''}</tr></tfoot>
   </table></div>`;
 }
 
-function expTable(v){
-  if (!v.expenses.length) return '<div class="card">אין הוצאות עדיין.</div>';
+function expTable(v, ed){
+  if (!v.expenses.length) return `<div class="card">אין הוצאות עדיין${ed ? '. אפשר להוסיף הוצאה בכפתור למעלה.' : '.'}</div>`;
   const body = v.expenses.map((e) => {
-    let st = '—';
+    let st = '';
     if (e.reimbursed) st = `<span class="tag">הוחזר</span>${e.reimbursedDate ? `<span class="note">${esc(e.reimbursedDate)}</span>` : ''}`;
-    else if (e.paidBy) st = '<span class="tag wait">ממתין להחזר</span>';
+    else if (e.paidBy) st = '<span class="tag wait">ממתין להחזר</span>' +
+      (ed && e.id ? `<span class="note"><button type="button" class="btn sm" data-act="exp-paid" data-id="${esc(e.id)}">סימון שהוחזר</button></span>` : '');
+    const acts = ed ? `<td>${e.id ? `<div class="acts">${ib('exp-edit', e.id, 'edit', 'עריכת הוצאה')}${ib('exp-del', e.id, 'del', 'מחיקת הוצאה', 'del')}</div>` : ''}</td>` : '';
     return `<tr><td class="d">${esc(e.date)}</td><td class="cat">${esc(e.category)}</td>
       <td>${esc(e.description)}${e.notes ? `<span class="note">${esc(e.notes)}</span>` : ''}</td>
-      <td class="m">${ils(e.amount)}</td><td>${esc(e.paidBy) || '—'}</td><td class="st">${st}</td></tr>`;
+      <td class="m">${ils(e.amount)}</td><td>${esc(e.paidBy) || '<span class="note">מהקופה</span>'}</td><td class="st">${st}</td>${acts}</tr>`;
   }).join('');
-  return `<div class="tbl"><table class="exp">
-    <colgroup><col class="c-date"><col class="c-cat"><col class="c-desc"><col class="c-amt"><col class="c-who"><col class="c-st"></colgroup>
-    <thead><tr><th>תאריך</th><th>סעיף</th><th>תיאור</th><th>סכום</th><th>שילם</th><th>החזר</th></tr></thead>
+  return `<div class="tbl"><table class="exp${ed ? ' ed' : ''}">
+    <colgroup><col class="c-date"><col class="c-cat"><col class="c-desc"><col class="c-amt"><col class="c-who"><col class="c-st">${ed ? '<col class="c-act">' : ''}</colgroup>
+    <thead><tr><th>תאריך</th><th>סעיף</th><th>תיאור</th><th>סכום</th><th>שילם</th><th>החזר</th>${ed ? '<th></th>' : ''}</tr></thead>
     <tbody>${body}</tbody>
-    <tfoot><tr><td>סה״כ</td><td></td><td></td><td class="m">${ils(v.spent)}</td><td></td><td></td></tr></tfoot></table></div>`;
+    <tfoot><tr><td>סה״כ</td><td></td><td></td><td class="m">${ils(v.spent)}</td><td></td><td></td>${ed ? '<td></td>' : ''}</tr></tfoot></table></div>`;
+}
+
+function logTable(budget){
+  const rows = DATA.log.filter((l) => l.budget === budget);
+  const intro = '<h2>יומן שינויים</h2>';
+  if (!rows.length) return intro + '<div class="card">עוד לא נעשו שינויים מהאתר.</div>';
+  const limit = logOpen[budget] ? rows.length : 10;
+  const body = rows.slice(0, limit).map((l) => `<tr><td class="d">${esc(l.time)}</td><td>${esc(l.who)}</td>
+      <td>${esc(l.action)}</td><td>${esc(l.details)}</td></tr>`).join('');
+  return intro + `<div class="tbl"><table class="log">
+    <colgroup><col class="c-t"><col class="c-w"><col class="c-a"><col class="c-d"></colgroup>
+    <thead><tr><th>מתי</th><th>מי</th><th>פעולה</th><th>פרטים</th></tr></thead>
+    <tbody>${body}</tbody></table></div>` +
+    (rows.length > limit ? `<p class="sub" style="margin-top:8px"><button type="button" class="btn sm" data-act="log-more" data-id="${esc(budget)}">הצגת כל ${rows.length} השינויים</button></p>` : '');
+}
+
+// The planning, expenses and log sections of one budget page.
+function budgetSections(v){
+  const ed = canEdit(v.name);
+  const b = esc(v.name);
+  return (ed ? `<p class="editing-note">מצב עריכה: אפשר להוסיף, לערוך ולמחוק. כל שינוי נרשם ביומן בתחתית הדף.</p>` : '') +
+    `<div class="sec"><h2>תכנון מול ביצוע</h2>${ed ? `<button type="button" class="btn" data-act="cat-add" data-id="${b}">+ הוספת סעיף</button>` : ''}</div>
+    ${planTable(v, ed)}
+    <div class="sec"><h2>הוצאות</h2>${ed ? `<button type="button" class="btn pri" data-act="exp-add" data-id="${b}">+ הוספת הוצאה</button>` : ''}</div>
+    ${expTable(v, ed)}
+    ${logTable(v.name)}`;
 }
 
 function meter(spent, collected, compact){
@@ -287,8 +374,7 @@ function viewClass(name){
   <p class="sub">נגבו בכיתה ${ils(i.income)}.
     ${Math.round(DATA.settings.classPct*100)}% מהם (${ils(v.collected)}) לתקציב הכיתה ו-${ils(i.leadShare)} להנהגה.</p>
   ${cards(v)}
-  <h2>תכנון מול ביצוע</h2>${planTable(v)}
-  <h2>הוצאות</h2>${expTable(v)}`;
+  ${budgetSections(v)}`;
 }
 
 function viewLeadership(){
@@ -296,8 +382,7 @@ function viewLeadership(){
   return `<h1>תקציב הנהגה</h1>
   <p class="sub">ההנהגה מקבלת ${Math.round(DATA.settings.leadPct*100)}% מכל הגבייה בכל הכיתות (נגבה עד היום בכל הכיתות: ${ils(DATA.totalIncome)}).</p>
   ${cards(v)}
-  <h2>תכנון מול ביצוע</h2>${planTable(v)}
-  <h2>הוצאות</h2>${expTable(v)}`;
+  ${budgetSections(v)}`;
 }
 
 function viewAll(){
@@ -320,8 +405,9 @@ function viewAll(){
   </table></div>`;
 }
 
-function route(){
+function route(keepScroll){
   if (!DATA) return;
+  renderAuth();
   const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
   const [page, arg] = h.split('/');
   let html, key = page || 'home';
@@ -332,8 +418,188 @@ function route(){
   nav.innerHTML = [['home','#/','ראשי'],['class','#/class/' + encodeURIComponent(DATA.classes[0]?.name || ''),'כיתות'],['leadership','#/leadership','הנהגה'],['all','#/all','סיכום']]
     .map(([k, href, t]) => `<a href="${href}" class="${k === key ? 'on' : ''}">${t}</a>`).join('');
   app.innerHTML = html + `<p class="foot">הנתונים מתעדכנים ישירות מהגיליון. נטען ב-${updatedAt.toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'})}.</p>`;
-  window.scrollTo(0, 0);
+  if (keepScroll !== true) window.scrollTo(0, 0);
 }
+
+// ---------------- Editing
+const logOpen = {};
+const AUTH_KEY = 'peleg-auth';
+let AUTH = null;
+try { AUTH = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch (e) { AUTH = null; }
+const saveAuth = () => { try { AUTH ? localStorage.setItem(AUTH_KEY, JSON.stringify(AUTH)) : localStorage.removeItem(AUTH_KEY); } catch (e) {} };
+const canEdit = (budget) => !!(AUTH && CONFIG.apiUrl && (AUTH.all || (AUTH.budgets || []).includes(budget)));
+
+function renderAuth(){
+  const box = document.getElementById('authbox');
+  if (!CONFIG.apiUrl) { box.innerHTML = ''; return; }
+  box.innerHTML = AUTH
+    ? `<div class="who">עורך/ת: <b>${esc(AUTH.name)}</b><button type="button" class="btn sm" data-act="logout">יציאה</button></div>`
+    : '<button type="button" class="btn" data-act="login">כניסה לעריכה</button>';
+}
+
+async function api(action, data, auth){
+  const a = auth || AUTH || {};
+  const res = await fetch(CONFIG.apiUrl, {method: 'POST', body: JSON.stringify({action, data, code: a.code, name: a.name})});
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || 'שגיאה');
+  return j;
+}
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+// A modal form. fields html inside; onSubmit(form) returns a promise; extra buttons via opts.
+function openDialog(title, fieldsHtml, onSubmit, opts){
+  opts = opts || {};
+  const d = document.createElement('dialog');
+  d.innerHTML = `<form method="dialog" novalidate><h3>${title}</h3>${fieldsHtml}
+    <div class="dlg-err"></div>
+    <div class="dlg-btns"><button class="btn pri" type="submit">${opts.submitLabel || 'שמירה'}</button>
+      <button class="btn" type="button" data-x>ביטול</button><span class="sp"></span>
+      ${opts.onDelete ? '<button class="btn dng" type="button" data-del>מחיקה</button>' : ''}</div></form>`;
+  document.body.appendChild(d);
+  const f = d.querySelector('form'), err = d.querySelector('.dlg-err');
+  const shut = () => { if (d.open) d.close(); d.remove(); };
+  const busy = (on) => d.querySelectorAll('button').forEach((b) => { b.disabled = on; });
+  const run = async (fn) => {
+    err.textContent = ''; busy(true);
+    try { await fn(f); shut(); } catch (e) { err.textContent = e.message; } finally { busy(false); }
+  };
+  f.addEventListener('submit', (e) => { e.preventDefault(); run(onSubmit); });
+  d.querySelector('[data-x]').onclick = shut;
+  if (opts.onDelete) d.querySelector('[data-del]').onclick = () => { if (confirm(opts.deleteConfirm)) run(opts.onDelete); };
+  d.addEventListener('close', () => setTimeout(() => d.remove(), 0));
+  if (opts.onOpen) opts.onOpen(f);
+  d.showModal();
+  const first = f.querySelector('input,select,textarea'); if (first) first.focus();
+  return d;
+}
+
+async function afterWrite(msg){
+  await load();
+  route(true);
+  toast(msg);
+}
+
+function loginDialog(){
+  openDialog('כניסה לעריכה', `
+    <label class="fld"><span>השם שלך (יופיע ביומן השינויים)</span><input name="name" autocomplete="name" value="${esc(AUTH?.name || '')}"></label>
+    <label class="fld"><span>קוד עריכה</span><input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
+    <div class="hint">כל כיתה וההנהגה מקבלות קוד משלהן. הקוד מאפשר לערוך רק את התקציב שלו.</div>`,
+    async (f) => {
+      const a = {name: f.name.value.trim(), code: f.code.value.trim()};
+      if (!a.name) throw new Error('נא למלא שם');
+      if (!a.code) throw new Error('נא למלא קוד');
+      const r = await api('whoami', {}, a);
+      AUTH = {name: a.name, code: a.code, all: r.all, budgets: r.budgets};
+      saveAuth();
+      route(true);
+      toast(r.all ? 'נכנסת לעריכה של כל התקציבים' : 'נכנסת לעריכה של ' + r.budgets.join(', '));
+    }, {submitLabel: 'כניסה'});
+}
+
+const findExp = (id) => DATA.expenses.find((e) => e.id === id);
+const findCat = (id) => DATA.categories.find((c) => c.id === id);
+
+function expenseDialog(budget, e){
+  const cats = DATA.categories.filter((c) => c.budget === budget).map((c) => c.name);
+  const cur = e ? e.category : '';
+  const opts = (e ? '' : '<option value="" selected disabled>בחרו סעיף</option>') + cats.map((n) => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('') +
+    (cur && !cats.includes(cur) && cur !== 'אחר' ? `<option selected>${esc(cur)}</option>` : '') +
+    `<option value="אחר" ${cur === 'אחר' ? 'selected' : ''}>אחר (לא משויך לסעיף)</option>`;
+  const payers = [...new Set(DATA.expenses.map((x) => x.paidBy).filter(Boolean))];
+  const fields = `
+    <div class="row2">
+      <label class="fld"><span>סכום (₪)</span><input name="amount" type="number" inputmode="decimal" step="0.01" min="0" value="${e ? e.amount : ''}" dir="ltr"></label>
+      <label class="fld"><span>תאריך</span><input name="date" type="date" value="${e ? (e.dateIso || todayIso()) : todayIso()}"></label>
+    </div>
+    <label class="fld"><span>תיאור</span><input name="description" value="${esc(e?.description || '')}" placeholder="למשל: עוגות לקבלת שבת"></label>
+    <label class="fld"><span>סעיף</span><select name="category">${opts}</select></label>
+    <label class="fld"><span>מי שילם</span><input name="paidBy" list="payers" value="${esc(e?.paidBy || '')}" placeholder="ריק אם שולם ישירות מהקופה">
+      <datalist id="payers">${payers.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
+      <div class="hint">אם מישהו שילם מכיסו, כתבו את שמו כדי שנדע להחזיר לו.</div></label>
+    <div data-reimb>
+      <label class="chk"><input type="checkbox" name="reimbursed" ${e?.reimbursed ? 'checked' : ''}> הכסף הוחזר למי ששילם</label>
+      <label class="fld" data-rdate><span>תאריך ההחזר</span><input name="reimbursedDate" type="date" value="${e?.reimbursedDateIso || todayIso()}"></label>
+    </div>
+    <label class="fld"><span>הערות</span><input name="notes" value="${esc(e?.notes || '')}"></label>`;
+  const sync = (f) => {
+    const has = !!f.paidBy.value.trim();
+    f.querySelector('[data-reimb]').hidden = !has;
+    f.querySelector('[data-rdate]').hidden = !(has && f.reimbursed.checked);
+  };
+  openDialog(e ? 'עריכת הוצאה' : 'הוספת הוצאה · ' + budget, fields, async (f) => {
+    const amount = parseFloat(f.amount.value);
+    if (!(amount > 0)) throw new Error('נא למלא סכום');
+    if (!f.date.value) throw new Error('נא לבחור תאריך');
+    if (!f.category.value) throw new Error('נא לבחור סעיף (או "אחר")');
+    const data = {budget, date: f.date.value, amount, description: f.description.value, category: f.category.value,
+      paidBy: f.paidBy.value, reimbursed: f.reimbursed.checked, reimbursedDate: f.reimbursedDate.value, notes: f.notes.value};
+    if (e) { data.id = e.id; await api('updateExpense', data); await afterWrite('ההוצאה עודכנה'); }
+    else { await api('addExpense', data); await afterWrite('ההוצאה נוספה'); }
+  }, {
+    onOpen: (f) => { sync(f); f.paidBy.addEventListener('input', () => sync(f)); f.reimbursed.addEventListener('change', () => sync(f)); },
+    onDelete: e ? async () => { await api('deleteExpense', {id: e.id}); await afterWrite('ההוצאה נמחקה'); } : null,
+    deleteConfirm: e ? `למחוק את ההוצאה "${e.description || e.category}" על סך ${ils(e.amount)}?` : '',
+  });
+}
+
+function categoryDialog(budget, c){
+  const used = c ? DATA.expenses.filter((x) => x.budget === c.budget && x.category === c.name).length : 0;
+  openDialog(c ? 'עריכת סעיף' : 'הוספת סעיף · ' + budget, `
+    <label class="fld"><span>שם הסעיף</span><input name="name" value="${esc(c?.name || '')}"></label>
+    <label class="fld"><span>תקציב מתוכנן (₪)</span><input name="planned" type="number" inputmode="decimal" step="1" min="0" value="${c ? c.planned : ''}" dir="ltr"></label>
+    <label class="fld"><span>הערות</span><input name="notes" value="${esc(c?.notes || '')}" placeholder="למשל: 200 ש״ח, 2-3 פעמים בשנה"></label>
+    ${used ? `<div class="hint">בסעיף יש ${used} הוצאות. שינוי השם יעדכן גם אותן.</div>` : ''}`,
+    async (f) => {
+      const data = {budget, name: f.name.value.trim(), planned: parseFloat(f.planned.value) || 0, notes: f.notes.value};
+      if (!data.name) throw new Error('נא למלא שם סעיף');
+      if (c) { data.id = c.id; await api('updateCategory', data); await afterWrite('הסעיף עודכן'); }
+      else { await api('addCategory', data); await afterWrite('הסעיף נוסף'); }
+    }, {
+      onDelete: c ? async () => { await api('deleteCategory', {id: c.id}); await afterWrite('הסעיף נמחק'); } : null,
+      deleteConfirm: c ? `למחוק את הסעיף "${c.name}"?` : '',
+    });
+}
+
+async function quick(fn, msg){
+  try { await fn(); await afterWrite(msg); } catch (e) { alert(e.message); }
+}
+
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-act]');
+  if (!b) return;
+  const act = b.dataset.act, id = b.dataset.id;
+  if (act === 'login') return loginDialog();
+  if (act === 'logout') { AUTH = null; saveAuth(); route(true); toast('יצאת ממצב עריכה'); return; }
+  if (act === 'log-more') { logOpen[id] = true; route(true); return; }
+  if (act === 'exp-add') return expenseDialog(id, null);
+  if (act === 'cat-add') return categoryDialog(id, null);
+  if (act === 'exp-edit') { const e = findExp(id); return e && expenseDialog(e.budget, e); }
+  if (act === 'cat-edit') { const c = findCat(id); return c && categoryDialog(c.budget, c); }
+  if (act === 'exp-del') {
+    const e = findExp(id); if (!e) return;
+    if (confirm(`למחוק את ההוצאה "${e.description || e.category}" על סך ${ils(e.amount)}?`)) quick(() => api('deleteExpense', {id}), 'ההוצאה נמחקה');
+    return;
+  }
+  if (act === 'exp-paid') {
+    const e = findExp(id); if (!e) return;
+    if (!confirm(`לסמן שהוחזרו ${ils(e.amount)} ל${e.paidBy}?`)) return;
+    b.disabled = true;
+    quick(() => api('updateExpense', {id, budget: e.budget, date: e.dateIso, amount: e.amount, description: e.description, category: e.category,
+      paidBy: e.paidBy, reimbursed: true, reimbursedDate: todayIso(), notes: e.notes}), 'סומן שהוחזר');
+    return;
+  }
+  if (act === 'cat-up' || act === 'cat-down') {
+    b.disabled = true;
+    quick(() => api('moveCategory', {id, dir: act === 'cat-up' ? -1 : 1}), 'הסדר עודכן');
+  }
+});
 
 window.addEventListener('hashchange', route);
 load().then(route).catch((e) => {

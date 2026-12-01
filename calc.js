@@ -1,6 +1,7 @@
 // Pure calculations. No DOM here, so it can be tested in Node.
 (function (root) {
   const LEAD = 'הנהגה';
+  const OTHER_LABEL = 'אחר (לא משויך לסעיף)';
 
   function num(v) {
     if (v === null || v === undefined || v === '') return 0;
@@ -53,7 +54,15 @@
         name: String(r['סעיף']).trim(),
         planned: num(r['תקציב מתוכנן']),
         notes: r['הערות'] ? String(r['הערות']) : '',
+        id: r['מזהה'] ? String(r['מזהה']) : '',
       }));
+  }
+
+  // gviz sort stamp (local midnight ms) -> yyyy-mm-dd for date inputs
+  function iso(ms) {
+    if (!ms) return '';
+    const d = new Date(ms);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
   function readExpenses(rows) {
@@ -70,7 +79,25 @@
         reimbursed: String(r['הוחזר'] || '').trim() === 'כן',
         reimbursedDate: r['תאריך החזר'] || '',
         notes: r['הערות'] ? String(r['הערות']) : '',
+        id: r['מזהה'] ? String(r['מזהה']) : '',
+        dateIso: iso(r._sort_תאריך),
+        reimbursedDateIso: iso(r['_sort_תאריך החזר']),
       }));
+  }
+
+  // Change log rows, newest first.
+  function readLog(rows) {
+    return (rows || [])
+      .filter((r) => r['פעולה'])
+      .map((r) => ({
+        time: r['זמן'] || '',
+        sort: r._sort_זמן || 0,
+        who: String(r['מי'] || ''),
+        budget: String(r['תקציב'] || '').trim(),
+        action: String(r['פעולה'] || ''),
+        details: String(r['פרטים'] || ''),
+      }))
+      .sort((a, b) => b.sort - a.sort);
   }
 
   // One budget (a class or the leadership): totals, planning table, expenses.
@@ -82,10 +109,10 @@
     const known = new Set(cats.map((c) => c.name));
     const rows = cats.map((c) => {
       const actual = round2(exp.filter((e) => e.category === c.name).reduce((s, e) => s + e.amount, 0));
-      return { name: c.name, notes: c.notes, planned: c.planned, actual, remaining: round2(c.planned - actual) };
+      return { id: c.id, name: c.name, notes: c.notes, planned: c.planned, actual, remaining: round2(c.planned - actual) };
     });
     const other = round2(exp.filter((e) => !known.has(e.category)).reduce((s, e) => s + e.amount, 0));
-    if (other) rows.push({ name: 'הוצאות בלי סעיף מתוכנן', notes: '', planned: 0, actual: other, remaining: -other });
+    if (other) rows.push({ id: '', other: true, name: OTHER_LABEL, notes: '', planned: 0, actual: other, remaining: -other });
     const spent = round2(exp.reduce((s, e) => s + e.amount, 0));
     const planned = round2(rows.reduce((s, r) => s + r.planned, 0));
     const pendingReimburse = round2(exp.filter((e) => e.paidBy && !e.reimbursed).reduce((s, e) => s + e.amount, 0));
@@ -107,6 +134,7 @@
     const classes = readClasses(raw.classes, settings);
     const categories = readCategories(raw.categories);
     const expenses = readExpenses(raw.expenses);
+    const log = readLog(raw.log);
     const totalIncome = round2(classes.reduce((s, c) => s + c.income, 0));
     const totalExpected = round2(classes.reduce((s, c) => s + c.expected, 0));
     const leadCollected = round2(classes.reduce((s, c) => s + c.leadShare, 0));
@@ -123,7 +151,7 @@
     leadership.expectedCollected = leadExpected;
     leadership.original = settings.leadOriginal;
 
-    return { settings, classes, classViews, leadership, totalIncome, totalExpected };
+    return { settings, classes, classViews, leadership, totalIncome, totalExpected, categories, expenses, log };
   }
 
   const api = { compute, num, LEAD };
